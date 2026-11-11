@@ -5,7 +5,7 @@ from __future__ import annotations
 from hashlib import sha256
 from pathlib import Path
 
-from credusage.domain.models import Connection, QuotaKind, UsageSnapshot
+from credusage.domain.models import Connection, UsageSnapshot
 from credusage.domain.validation import validate_snapshot
 
 from .storage import atomic_json, from_data, quarantine, read_json, to_data

@@ -15,7 +15,6 @@ from credusage.domain.models import (
     ConnectionState,
     Freshness,
     IntegrationDescriptor,
-    ObservationBasis,
     QuotaObservation,
     Unit,
 )

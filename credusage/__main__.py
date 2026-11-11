@@ -43,8 +43,8 @@ def parser():
 
 def self_check():
     import credusage
-    from credusage.core.registry import ConnectorRegistry
-    from credusage.domain.models import Connection
+    import credusage.core.registry
+    import credusage.domain.models
 
     assets = Path(credusage.__file__).parent / "assets"
     return {

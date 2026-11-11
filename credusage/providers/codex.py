@@ -9,7 +9,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from credusage.domain.contracts import CollectionResult, DiscoveryResult
-from credusage.domain.errors import CollectionError, Diagnostic, ErrorCode
+from credusage.domain.errors import CollectionError, ErrorCode
 from credusage.domain.models import (
     ActionKind,
     Availability,
