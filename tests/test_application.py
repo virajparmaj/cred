@@ -5,13 +5,11 @@ import subprocess
 import sys
 import time
 from dataclasses import replace
-from datetime import datetime, timezone
 from decimal import Decimal
-from pathlib import Path
 
 import pytest
 
-from credusage.config import ConfigStore, default_config
+from credusage.config import ConfigStore
 from credusage.controller import Controller
 from credusage.core.registry import ConnectorRegistry
 from credusage.domain.contracts import CollectionResult

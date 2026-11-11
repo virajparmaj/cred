@@ -194,8 +194,6 @@ def test_command_accounts_for_startup_time_in_absolute_deadline():
 
 
 def test_find_executable_handles_missing_relative_and_minimal_gui_path(monkeypatch, tmp_path):
-    import os
-
     from credusage.infrastructure.processes import find_executable
 
     candidate = tmp_path / ".local/bin/codex"

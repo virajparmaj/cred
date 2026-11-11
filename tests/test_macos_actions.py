@@ -1,5 +1,4 @@
 import plistlib
-from pathlib import Path
 
 from credusage.domain.models import ActionKind, ConnectionAction
 from credusage.infrastructure.macos_actions import ActionRunner, LaunchAtLogin, safe_url

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from credusage.domain.contracts import CollectRequest, DiscoveryContext
+from credusage.domain.contracts import CollectRequest
 from credusage.domain.errors import CollectionError, ErrorCode
 from credusage.domain.models import (
     Availability,
@@ -25,8 +25,6 @@ from credusage.providers.antigravity import AntigravityConnector
 from credusage.providers.claude import (
     ClaudeConnector,
     ingest_statusline,
-    normalize_statusline,
-    parse_telemetry,
     telemetry_path,
 )
 from credusage.providers.codex import CodexConnector, parse_rate_limits
