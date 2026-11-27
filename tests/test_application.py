@@ -233,6 +233,9 @@ def test_default_settings_preserve_zero_order():
         def setStringValue_(self, value):
             self.value = value
 
+        def setAutoresizingMask_(self, mask):
+            pass
+
     class Fields:
         @staticmethod
         def alloc():
@@ -240,6 +243,7 @@ def test_default_settings_preserve_zero_order():
 
     class Native:
         NSTextField = Fields
+        NSViewWidthSizable = 2
 
     class Parent:
         def addSubview_(self, field):

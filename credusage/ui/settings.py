@@ -60,15 +60,35 @@ class SettingsWindow:
     def _rect(self, x, y, width, height):
         return self.A.NSMakeRect(x * WINDOW_WIDTH_SCALE, y, width * WINDOW_WIDTH_SCALE, height)
 
-    def label(self, parent, text, y, *, x=24, width=674, height=20, bold=False):
+    def label(
+        self,
+        parent,
+        text,
+        y,
+        *,
+        x=24,
+        width=674,
+        height=20,
+        bold=False,
+        secondary=False,
+        expands=True,
+    ):
         A = self.A
         field = A.NSTextField.alloc().initWithFrame_(self._rect(x, y, width, height))
         field.setStringValue_(str(text))
         field.setBezeled_(False)
         field.setDrawsBackground_(False)
         field.setEditable_(False)
-        field.setSelectable_(True)
-        field.setFont_((A.NSFont.boldSystemFontOfSize_ if bold else A.NSFont.systemFontOfSize_)(12))
+        field.setSelectable_(False)
+        field.setFont_(
+            A.NSFont.systemFontOfSize_weight_(
+                13 if bold else 12, A.NSFontWeightSemibold if bold else A.NSFontWeightRegular
+            )
+        )
+        if secondary:
+            field.setTextColor_(A.NSColor.secondaryLabelColor())
+        if expands:
+            field.setAutoresizingMask_(A.NSViewWidthSizable)
         field.cell().setWraps_(True)
         parent.addSubview_(field)
         return field
@@ -76,6 +96,7 @@ class SettingsWindow:
     def field(self, parent, value, y, *, x=202, width=490):
         field = self.A.NSTextField.alloc().initWithFrame_(self._rect(x, y, width, 24))
         field.setStringValue_(str(value if value is not None else ""))
+        field.setAutoresizingMask_(self.A.NSViewWidthSizable)
         parent.addSubview_(field)
         return field
 
@@ -101,6 +122,13 @@ class SettingsWindow:
         button.setAction_("performAction:")
         parent.addSubview_(button)
         return button
+
+    def separator(self, parent, x, y, width):
+        A = self.A
+        line = A.NSBox.alloc().initWithFrame_(self._rect(x, y, width, 1))
+        line.setBoxType_(A.NSBoxSeparator)
+        line.setAutoresizingMask_(A.NSViewWidthSizable)
+        parent.addSubview_(line)
 
     def _build(self):
         A = self.A
@@ -130,13 +158,14 @@ class SettingsWindow:
         scroll.setAutoresizingMask_(A.NSViewWidthSizable | A.NSViewHeightSizable)
         height = 580 + len(connections) * 354
         document = A.NSView.alloc().initWithFrame_(self._rect(0, 0, 722, height))
+        document.setAutoresizingMask_(A.NSViewWidthSizable)
         scroll.setDocumentView_(document)
         content.addSubview_(scroll)
         self.document = document
         y = height - 36
-        self.label(document, "Connections and passive collection", y, bold=True)
+        self.label(document, "Connections", y, bold=True)
         y -= 38
-        self.label(document, "Add local context", y, width=170)
+        self.label(document, "Add local context", y, width=170, expands=False)
         self.integration_picker = A.NSPopUpButton.alloc().initWithFrame_pullsDown_(
             self._rect(202, y - 3, 310, 28), False
         )
@@ -148,24 +177,27 @@ class SettingsWindow:
         self.integration_picker.addItemsWithTitles_(
             [by_id[key].display_name for key in self._integration_ids]
         )
+        self.integration_picker.setAccessibilityLabel_("Provider for new local context")
         document.addSubview_(self.integration_picker)
         self.button(document, "Add", self._add, 540, y - 3, 100)
         y -= 48
         self.label(
             document,
-            "Local contexts use vendor-owned sign-ins. Adding a context does not switch vendor accounts.",
+            "Local contexts use the account signed in to each provider’s app or CLI.",
             y,
             height=36,
+            secondary=True,
         )
         y -= 48
         for connection in connections:
             descriptor = by_id.get(connection.integration_id)
             title = descriptor.display_name if descriptor else connection.integration_id
+            self.separator(document, 24, y + 40, 668)
             self.label(document, f"{title} · {connection.label}", y, height=34, bold=True)
             y -= 34
             controls = {"connection": connection}
             controls["enabled"] = self.check(
-                document, "Enable this connection", connection.enabled, y
+                document, "Enable this connection", connection.enabled, y, width=210
             )
             controls["experimental"] = self.check(
                 document,
@@ -183,8 +215,9 @@ class SettingsWindow:
                 ("executable", "CLI executable path", connection.preferences.executable),
                 ("source_path", "Telemetry source path", connection.preferences.source_path),
             ):
-                self.label(document, label, y + 2, width=174)
+                self.label(document, label, y + 2, width=174, expands=False)
                 controls[key] = self.field(document, value, y)
+                controls[key].setAccessibilityLabel_(f"{label}, {title} · {connection.label}")
                 if key == "refresh":
                     controls[key].setToolTip_("Refresh interval in seconds (minimum 300).")
                 y -= 31
@@ -200,23 +233,25 @@ class SettingsWindow:
                 if descriptor
                 else "Source unknown"
             )
-            self.label(document, evidence, y, height=30)
+            self.label(document, evidence, y, height=30, secondary=True)
             y -= 31
             actions = self.controller.actions(connection.connection_id)
+            x = 24
             if actions:
                 self.button(
                     document,
                     "Source setup / help",
                     lambda cid=connection.connection_id: self._source_help(cid),
-                    24,
+                    x,
                     y - 3,
                     190,
                 )
+                x += 206
             self.button(
                 document,
                 "Disconnect",
                 lambda cid=connection.connection_id: self._disconnect(cid),
-                230,
+                x,
                 y - 3,
                 130,
             )
@@ -224,21 +259,24 @@ class SettingsWindow:
                 document,
                 "Refresh",
                 lambda cid=connection.connection_id: self._refresh(cid),
-                390,
+                x + 146,
                 y - 3,
                 100,
             )
             self.controls[connection.connection_id] = controls
             y -= 65
+        self.separator(document, 24, y + 34, 668)
         self.label(document, "Preferences", y, bold=True)
         y -= 32
         self.button(document, "Refresh all", self._refresh, 24, y - 3, 130)
         self.button(document, "About CredUsage", self._about, 178, y - 3, 160)
         y -= 36
-        self.label(document, "Preferred context", y + 3, width=174)
+        self.label(document, "Preferred context", y + 3, width=174, expands=False)
         self.pin_picker = A.NSPopUpButton.alloc().initWithFrame_pullsDown_(
             self._rect(202, y - 3, 490, 28), False
         )
+        self.pin_picker.setAutoresizingMask_(A.NSViewWidthSizable)
+        self.pin_picker.setAccessibilityLabel_("Preferred context")
         self._pin_choices = [(None, None)]
         pin_titles = ["Automatic · first enabled context"]
         for state in self.controller.states():
@@ -265,10 +303,11 @@ class SettingsWindow:
             y,
         )
         y -= 32
-        self.label(document, "Thresholds (% used)", y + 3, width=174)
+        self.label(document, "Thresholds (% used)", y + 3, width=174, expands=False)
         self._threshold_values = config.thresholds
         self._threshold_display = ", ".join(percentage(value) for value in config.thresholds)
         self.thresholds = self.field(document, self._threshold_display, y)
+        self.thresholds.setAccessibilityLabel_("Thresholds, percent used")
         y -= 35
         self.login = self.check(
             document,
@@ -284,15 +323,19 @@ class SettingsWindow:
             "No inference or automatic sign-in. Refresh respects source cooldowns. Notifications use five-point hysteresis.",
             y,
             height=40,
+            secondary=True,
         )
+        self.separator(content, 0, 75, 746)
         self.status = self.label(
-            content, "Changes apply when you click Save.", 44, width=698, height=26
+            content, "Changes apply when you click Save.", 44, width=698, height=26, secondary=True
         )
         self.button(content, "Logs", self._logs, 20, 8, 85)
         self.button(content, "Diagnostics…", self._diagnostics, 110, 8, 125)
         self.button(content, "Reset preferences", self._reset, 242, 8, 160)
-        self.button(content, "Cancel", lambda: self.window.close(), 500, 8, 105)
-        self.button(content, "Save", self._save, 615, 8, 105)
+        cancel = self.button(content, "Cancel", self.window.close, 500, 8, 105)
+        save = self.button(content, "Save", self._save, 615, 8, 105)
+        for button in (cancel, save):
+            button.setAutoresizingMask_(A.NSViewMinXMargin)
         self.window.center()
         document.scrollPoint_((0, height))
 

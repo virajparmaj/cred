@@ -716,11 +716,36 @@ def inspect(timer):
         assert settings.window.isVisible() and settings.pin_picker.numberOfItems() > 0
         assert abs(settings.window.contentView().frame().size.width - 746 * 0.8) < 1
         assert abs(settings.document.frame().size.width - 722 * 0.8) < 0.01
-        settings._save()
+        controls = next(iter(settings.controls.values()))
+        assert A.NSMaxX(controls["enabled"].frame()) < A.NSMinX(controls["experimental"].frame())
+        assert controls["label"].accessibilityLabel().startswith("Display label, ")
+        assert settings.pin_picker.accessibilityLabel() == "Preferred context"
+        assert settings.thresholds.accessibilityLabel() == "Thresholds, percent used"
+        content = settings.window.contentView()
+        save = next(
+            v for v in content.subviews() if isinstance(v, A.NSButton) and v.title() == "Save"
+        )
+        initial_size = tuple(content.bounds().size)
+        initial_field_width = settings.thresholds.frame().size.width
+        initial_save_x = A.NSMinX(save.frame())
+        settings.window.setContentSize_((760, 510))
+        content.layoutSubtreeIfNeeded()
+        width_delta = content.bounds().size.width - initial_size[0]
+        assert abs(settings.thresholds.frame().size.width - initial_field_width - width_delta) < 1
+        assert abs(A.NSMinX(save.frame()) - initial_save_x - width_delta) < 1
+        capture(content, "settings-wide.png")
+        settings.window.setContentSize_(initial_size)
+        save.performClick_(None)
         assert settings.status.stringValue().startswith("Saved.")
         assert real.config.pinned_bucket_key == "not-yet-reported"
         settings._refresh()
-        capture(settings.window.contentView(), "settings.png")
+        for theme, appearance in [
+            ("light", A.NSAppearanceNameAqua),
+            ("dark", A.NSAppearanceNameDarkAqua),
+        ]:
+            settings.window.setAppearance_(A.NSAppearance.appearanceNamed_(appearance))
+            capture(content, f"settings-{theme}.png")
+        checks["settings_resize_and_accessible_labels"] = True
         settings.window.close()
         real.close()
         checks["separate_settings_save_and_refresh"] = True
