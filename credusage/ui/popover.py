@@ -8,7 +8,7 @@ from pathlib import Path
 from credusage.domain.models import Freshness
 from credusage.ui.dashboard import overview_status
 from credusage.ui.detail_layout import FOOTER_HEIGHT, OVERVIEW_HEIGHT, WINDOW_WIDTH
-from credusage.ui.presentation import countdown, percentage
+from credusage.ui.presentation import percentage
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 _native = None
@@ -216,14 +216,15 @@ class UsagePopover:
         self.popover.close()
 
     def overview(self):
+        provider_id = self.provider_id
         self.provider_id = self.context_id = None
-        self.render(force=True)
+        self.render(force=True, focus_id=provider_id)
 
     def detail(self, provider_id):
         self.provider_id = provider_id
         self.context_id = None
         self.action_message = ""
-        self.render(force=True)
+        self.render(force=True, focus_id="back")
 
     def context_changed(self, sender):
         provider = self.current_provider()
@@ -292,7 +293,20 @@ class UsagePopover:
         parent.addSubview_(field)
         return field
 
-    def button(self, parent, title, callback, x, y, width, height=24, *, symbol=None, filled=False):
+    def button(
+        self,
+        parent,
+        title,
+        callback,
+        x,
+        y,
+        width,
+        height=24,
+        *,
+        symbol=None,
+        filled=False,
+        focus_id=None,
+    ):
         A = self.A
         button = self.Action.alloc().initWithFrame_(self.rect(x, y, width, height))
         button.setTitle_(title)
@@ -315,14 +329,15 @@ class UsagePopover:
             button.setImagePosition_(
                 A.NSImageRight if symbol in ("arrow.up.right", "power") else A.NSImageLeft
             )
-        self.bind(button, callback)
+        self.bind(button, callback, focus_id or title)
         parent.addSubview_(button)
         return button
 
-    def bind(self, button, callback):
+    def bind(self, button, callback, focus_id):
         tag = len(self.callbacks) + 1
         self.callbacks[tag] = callback
         button.setTag_(tag)
+        button.setIdentifier_(focus_id)
         button.owner = self
         button.setTarget_(self.shell.delegate)
         button.setAction_("performAction:")
@@ -395,15 +410,12 @@ class UsagePopover:
         limit = context.primary if context and context.enabled else None
         if limit is None:
             return overview_status(context)
-        from credusage.ui.compact_details import duration_name
+        from credusage.ui.compact_details import compact_reset_label, duration_name
 
         parts = [duration_name(limit)]
         if limit.freshness != Freshness.FRESH:
             parts.append(limit.freshness.value.capitalize())
-            reset = countdown(limit.resets_at, self.shell.controller.clock.now())
-            parts.append(f"Reset {reset}" if reset else limit.reset_label)
-        else:
-            parts.append(limit.reset_label)
+        parts.append(compact_reset_label(limit))
         if context.loading:
             parts.append("Refreshing…")
         return " · ".join(parts)
@@ -413,7 +425,7 @@ class UsagePopover:
         row.setTitle_("")
         row.setBordered_(False)
         row.setFocusRingType_(self.A.NSFocusRingTypeNone)
-        self.bind(row, lambda: self.detail(provider.integration_id))
+        self.bind(row, lambda: self.detail(provider.integration_id), provider.integration_id)
         parent.addSubview_(row)
         context = provider.selected
         limit = context.primary if context and context.enabled else None
@@ -530,7 +542,13 @@ class UsagePopover:
         footer_y = OVERVIEW_HEIGHT - FOOTER_HEIGHT
         if any(p.integration_id == "example.demo" for p in self.dashboard.providers):
             self.button(
-                root, "Demo fixtures…", lambda: self.detail("example.demo"), 16, footer_y, 120
+                root,
+                "Demo fixtures…",
+                lambda: self.detail("example.demo"),
+                16,
+                footer_y,
+                120,
+                focus_id="example.demo",
             )
             footer_y += 24
         return footer_y
@@ -610,7 +628,7 @@ class UsagePopover:
         root.addSubview_(material)
         return root
 
-    def render(self, *, force=False):
+    def render(self, *, force=False, focus_id=None):
         if self.dashboard is None:
             return
         from credusage.ui.detail_layout import detail_geometry
@@ -649,7 +667,10 @@ class UsagePopover:
             if self.controller.view().window()
             else None
         )
-        focus_index = next((i for i, view in enumerate(self.focusables) if view == old_focus), None)
+        if focus_id is None:
+            focus_id = next(
+                (view.identifier() for view in self.focusables if view == old_focus), None
+            )
         self.callbacks = {}
         self.focusables = []
         width = WINDOW_WIDTH
@@ -670,7 +691,9 @@ class UsagePopover:
             ("Settings", "gearshape", self.shell.settings, 12),
             ("Quit", "power", self.shell.quit, width - 44),
         ):
-            button = self.button(root, "", callback, x, footer_y + 4, 32, 32, symbol=symbol)
+            button = self.button(
+                root, "", callback, x, footer_y + 4, 32, 32, symbol=symbol, focus_id=name
+            )
             button.setImagePosition_(self.A.NSImageOnly)
             button.setAlignment_(self.A.NSTextAlignmentCenter)
             button.setAccessibilityLabel_(name)
@@ -680,8 +703,7 @@ class UsagePopover:
         enabled = [view for view in self.focusables if view.isEnabled()]
         for left, right in zip(enabled, enabled[1:] + enabled[:1]):
             left.setNextKeyView_(right)
-        if self.popover.isShown() and self.focusables and (force or focus_index is not None):
-            index = min(focus_index or 0, len(self.focusables) - 1)
-            target = self.focusables[index]
-            root.window().makeFirstResponder_(target if target.isEnabled() else enabled[0])
+        if self.popover.isShown() and enabled and (force or focus_id is not None):
+            target = next((view for view in enabled if view.identifier() == focus_id), enabled[0])
+            root.window().makeFirstResponder_(target)
         self._last_render = signature

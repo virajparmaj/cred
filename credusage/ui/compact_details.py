@@ -28,6 +28,12 @@ def window_title(limit, fallback):
     return duration_name(limit)
 
 
+def compact_reset_label(limit):
+    if limit.resets_at is None:
+        return "Reset unknown"
+    return limit.reset_label.split(" · ", 1)[0].replace("Resets in ", "Reset in ", 1)
+
+
 def dashboard_action(controller, context):
     if context is None:
         return None
@@ -94,7 +100,9 @@ class CompactDetails:
 
     def header(self, root):
         ui = self.ui
-        back = ui.button(root, "All Providers", ui.overview, 16, 8, 108, symbol="chevron.left")
+        back = ui.button(
+            root, "All Providers", ui.overview, 16, 8, 108, symbol="chevron.left", focus_id="back"
+        )
         back.setAccessibilityLabel_("Back to all providers")
         ui.updated_label(root, self.context.last_success_at if self.context else None)
         ui.separator(root, 40, x=0, width=WINDOW_WIDTH)
@@ -106,11 +114,10 @@ class CompactDetails:
         if self.context and self.context.plan:
             status += f" · {self.context.plan.capitalize()}"
         ui.text(root, status, 80, 78, 160, size=11, height=16, secondary=True)
-        if len(self.provider.contexts) <= 1:
-            label = self.context.label if self.context else "Not configured"
+        if self.context and len(self.provider.contexts) == 1:
             ui.text(
                 root,
-                label,
+                self.context.label,
                 80,
                 98,
                 160,
@@ -136,6 +143,7 @@ class CompactDetails:
         picker.owner = ui
         picker.setTarget_(ui.shell.delegate)
         picker.setAction_(action)
+        picker.setIdentifier_(action)
         picker.setAccessibilityLabel_(accessibility)
         picker.setToolTip_(labels[selected])
         root.addSubview_(picker)
@@ -183,6 +191,7 @@ class CompactDetails:
             size=26 if percent else 12,
             height=36,
             monospaced=percent,
+            wrap=not percent,
         )
         if percent:
             styled = ui.A.NSMutableAttributedString.alloc().initWithAttributedString_(
@@ -214,6 +223,8 @@ class CompactDetails:
             else limit.usage if limit else "Not reported"
         )
         self.metric(root, value, x, y + 18, percent)
+        if limit is None:
+            return
         if percent:
             ui.progress(
                 root,
@@ -225,24 +236,15 @@ class CompactDetails:
                 limit.freshness != Freshness.FRESH,
             )
         reset = ui.text(
-            root,
-            limit.reset_label if limit else "Reset not reported",
-            x,
-            y + 70,
-            100,
-            size=11,
-            height=16,
-            secondary=True,
+            root, compact_reset_label(limit), x, y + 70, 100, size=11, height=16, secondary=True
         )
-        if limit:
-            reset.setToolTip_(f"{limit.label}\nReported reset: {timestamp(limit.resets_at)}")
-            reset.setAccessibilityLabel_(
-                f"{limit.reset_label}; reported reset {timestamp(limit.resets_at)}"
-            )
-        if not limit or limit.freshness != Freshness.FRESH:
+        reported = f"{limit.reset_label}\nReported reset: {timestamp(limit.resets_at)}"
+        reset.setToolTip_(f"{limit.label}\n{reported}")
+        reset.setAccessibilityLabel_(reported)
+        if limit.freshness != Freshness.FRESH:
             field = ui.text(
                 root,
-                limit.freshness.value.capitalize() if limit else "Unavailable",
+                limit.freshness.value.capitalize(),
                 x,
                 y + 88,
                 100,
@@ -250,8 +252,7 @@ class CompactDetails:
                 height=16,
                 secondary=True,
             )
-            if limit:
-                field.setToolTip_("\n".join(limit.facts))
+            field.setToolTip_("\n".join(limit.facts))
 
     def unavailable(self, root):
         ui = self.ui
@@ -352,6 +353,7 @@ class CompactDetails:
             self.g.actions_y,
             108,
             filled=True,
+            focus_id="refresh",
         )
         refresh.setEnabled_(bool(context and context.enabled and not context.loading))
         action = dashboard_action(ui.shell.controller, context)

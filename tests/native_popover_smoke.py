@@ -19,6 +19,7 @@ from credusage.domain.models import (
     ConnectionAction,
     ConnectionHealth,
     ConnectionState,
+    Freshness,
     IdentityBinding,
     IntegrationDescriptor,
     ObservationBasis,
@@ -545,6 +546,15 @@ def inspect(timer):
         codex = original.providers[1]
         base = next(c for c in codex.contexts if c.connection_id == "qa-1")
         primary = next(item for item in base.limits if item.key == "codex:standard:primary")
+        reset_states = {
+            "unknown": (None, "Reset not reported", "Reset unknown"),
+            "expired": (
+                now - timedelta(minutes=1),
+                "Reset passed · awaiting source",
+                "Reset passed",
+            ),
+        }
+        upcoming = (now + timedelta(hours=24), "Resets in 23h 59m", "Reset in 23h 59m")
         for state, percent, freshness in (
             ("zero", Decimal(0), "fresh"),
             ("unknown", None, "fresh"),
@@ -552,13 +562,14 @@ def inspect(timer):
             ("expired", Decimal(25), "expired"),
             ("undated", Decimal(25), "undated"),
         ):
-            from credusage.domain.models import Freshness
-
+            resets_at, reset_label, visible_reset = reset_states.get(state, upcoming)
             reading = replace(
                 primary,
                 percent_used=percent,
                 freshness=Freshness(freshness),
                 usage="Usage unavailable" if percent is None else f"{percent}% used",
+                resets_at=resets_at,
+                reset_label=reset_label,
             )
             selected = replace(base, limits=(reading,), primary_key=reading.key)
             changed = replace(codex, contexts=(selected,), selected_id=selected.connection_id)
@@ -587,13 +598,38 @@ def inspect(timer):
                     isinstance(v, A.NSTextField) and v.stringValue() == freshness.capitalize()
                     for v in shell.usage.controller.view().subviews()
                 )
-            assert any(
-                isinstance(v, A.NSTextField) and v.stringValue() == "Not reported"
-                for v in shell.usage.controller.view().subviews()
-            )
+            labels = [
+                v for v in shell.usage.controller.view().subviews() if isinstance(v, A.NSTextField)
+            ]
+            assert any(v.stringValue() == "Not reported" for v in labels)
+            resets = [v for v in labels if v.stringValue().startswith("Reset ")]
+            assert len(resets) == 1
+            reset = resets[0]
+            assert reset.stringValue() == visible_reset
+            assert reading.reset_label in reset.accessibilityLabel()
+            assert reset.attributedStringValue().size().width <= reset.frame().size.width - 4
+            if state == "unknown":
+                metric = next(v for v in labels if v.stringValue() == "Usage unavailable")
+                assert metric.cell().wraps()
+                assert (
+                    metric.cell().cellSizeForBounds_(metric.bounds()).height
+                    <= metric.bounds().size.height
+                )
             capture(shell.usage.controller.view(), f"details-{state}-missing-weekly.png")
             shell.usage.overview()
             assert_no_scroll_and_fit(shell.usage.controller.view())
+            if state == "expired":
+                codex_row = next(
+                    v for v in shell.usage.focusables if v.identifier() == "openai.codex"
+                )
+                summary = next(
+                    v
+                    for v in codex_row.subviews()
+                    if isinstance(v, A.NSTextField) and "Reset passed" in v.stringValue()
+                )
+                assert (
+                    summary.attributedStringValue().size().width <= summary.frame().size.width - 4
+                )
         shell.usage.update(original)
         shell.usage.overview()
         controller.clock = SimpleNamespace(now=lambda: now + timedelta(minutes=3))
@@ -631,6 +667,13 @@ def inspect(timer):
         assert not shell.usage.keyboard_navigation
         key(36, "\r")
         assert shell.usage.provider_id == "openai.codex"
+        assert window.firstResponder().accessibilityLabel() == "Back to all providers"
+        key(36, "\r")
+        assert shell.usage.provider_id is None
+        assert window.firstResponder().identifier() == "openai.codex"
+        key(36, "\r")
+        assert shell.usage.provider_id == "openai.codex"
+        checks["keyboard_focus_follows_provider_navigation"] = True
         key(53, "\x1b")
         A.NSRunLoop.mainRunLoop().runUntilDate_(A.NSDate.dateWithTimeIntervalSinceNow_(0.1))
         assert not shell.usage.popover.isShown()
